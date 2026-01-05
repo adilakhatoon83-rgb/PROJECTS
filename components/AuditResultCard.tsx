@@ -1,6 +1,7 @@
-import React from 'react';
-import { CheckCircle2, RefreshCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, RefreshCcw, Download, Loader2 } from 'lucide-react';
 import { AuditResult } from '../types';
+import { downloadAuditPackage } from '../utils/exportUtils';
 
 interface AuditResultCardProps {
   result: AuditResult;
@@ -12,10 +13,19 @@ interface AuditResultCardProps {
 
 const AuditResultCard: React.FC<AuditResultCardProps> = ({ 
   result, 
+  creativeBase64,
   fixedImage, 
   isFixing, 
   fixError 
 }) => {
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    await downloadAuditPackage(creativeBase64, fixedImage, result);
+    setIsExporting(false);
+  };
+
   // Scenario 1: Audit Passed
   if (result.pass) {
     return (
@@ -29,17 +39,24 @@ const AuditResultCard: React.FC<AuditResultCardProps> = ({
             </div>
           </div>
         </div>
-        <div className="p-6 flex-1 flex items-center justify-center">
-          <div className="text-slate-500 text-center">
+        <div className="p-6 flex-1 flex flex-col items-center justify-center">
+          <div className="text-slate-500 text-center mb-8">
             <p>No issues found. This creative is ready for publication!</p>
           </div>
+          <button 
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex items-center gap-2 px-6 py-3 bg-white border border-slate-200 rounded-xl font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+          >
+            {isExporting ? <Loader2 className="animate-spin" size={18} /> : <Download size={18} />}
+            Download Report & Assets
+          </button>
         </div>
       </div>
     );
   }
 
   // Scenario 2: Audit Failed (implied) - Showing Fix Progress or Result
-  // We have removed the "Audit Failed" header, Violations list, and Corrective Instructions sections.
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
       <div className="p-6 flex-1 flex flex-col justify-center">
@@ -71,12 +88,14 @@ const AuditResultCard: React.FC<AuditResultCardProps> = ({
                     <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-pulse"></span>
                     <h3 className="text-lg font-bold text-slate-800">Optimized Creative</h3>
                 </div>
-                <span className="text-xs font-medium px-2 py-1 bg-indigo-50 text-indigo-700 rounded border border-indigo-100">
-                    Auto-Fixed
-                </span>
+                <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium px-2 py-1 bg-indigo-50 text-indigo-700 rounded border border-indigo-100">
+                        Auto-Fixed
+                    </span>
+                </div>
              </div>
              
-             <div className="flex-1 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center relative group">
+             <div className="flex-1 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center relative group min-h-0">
                 <img 
                     src={fixedImage} 
                     alt="Fixed Creative" 
@@ -84,10 +103,21 @@ const AuditResultCard: React.FC<AuditResultCardProps> = ({
                 />
              </div>
              
-             <div className="mt-4 p-4 bg-slate-50 rounded-lg border border-slate-100">
-                <p className="text-sm text-slate-600 text-center">
-                   <span className="font-semibold text-indigo-600">Compliance check complete.</span> The violations have been automatically corrected by Gemini.
-                </p>
+             <div className="mt-4 flex flex-col gap-4">
+                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <p className="text-sm text-slate-600 text-center">
+                       <span className="font-semibold text-indigo-600">Compliance check complete.</span> The violations have been automatically corrected by Gemini.
+                    </p>
+                 </div>
+                 
+                 <button 
+                    onClick={handleExport}
+                    disabled={isExporting}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+                  >
+                    {isExporting ? <Loader2 className="animate-spin" size={18} /> : <Download size={18} />}
+                    Download Report & Fixed Asset
+                  </button>
              </div>
           </div>
         )}

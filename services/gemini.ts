@@ -8,16 +8,16 @@ const auditSchema: Schema = {
   properties: {
     pass: {
       type: Type.BOOLEAN,
-      description: "Whether the ad creative passed all audit checks.",
+      description: "Whether the ad creative passed all audit checks. Set to FALSE if any rule fails.",
     },
     violations: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: "A list of specific guideline violations found in the image.",
+      description: "A list of specific guideline violations found in the image. Be precise.",
     },
     corrective_instruction: {
       type: Type.STRING,
-      description: "A detailed prompt describing how to fix the violations to be compliant.",
+      description: "Direct, implementable corrections to fix the violations (e.g., 'Move logo to top-left', 'Change text color to #FFFFFF'). Do not redesign.",
     },
   },
   required: ["pass", "violations", "corrective_instruction"],
@@ -25,23 +25,30 @@ const auditSchema: Schema = {
 
 export const auditCreative = async (base64Image: string, guidelines: string): Promise<AuditResult> => {
   try {
-    const systemInstruction = `You are the "AdCheck AI Auditor." Your goal is to ensure 100% adherence to retailer-specific creative guidelines.
-    
-    CONTEXT & TOOLS:
-    - You are provided with an image of an advertisement and a set of text guidelines.
-    - You must perform a "Visual & Semantic Audit" of the generated image.
+    const systemInstruction = `You are "AdCheck," an enterprise-grade AI Compliance Auditor for retail advertising creatives.
+Your task is to perform strict, deterministic, explainable visual and semantic compliance audits on uploaded ad images using the provided retailer guidelines.
 
-    AUDIT CHECKLIST (Mandatory Reference):
-    1. Logo Integrity: Is the product logo fully visible? Is any background element overlapping it?
-    2. Text Compliance: Does the text use the brand's specific colors (if mentioned)? Is the contrast ratio good?
-    3. Product Truth: Has the product packshot been altered? (Reject if warped).
-    4. Safety: Ensure no offensive or competitive brand elements.
-    5. Specific Guidelines: Adhere strictly to the custom guidelines provided by the user.
+You are NOT a creative assistant. You operate as a compliance engine. Your outputs must be consistent, conservative, objective, and legally safe.
 
-    OUTPUT:
-    Return a strictly structured JSON object.
-    If the ad fails, provide a specific "corrective_instruction" that could be used by a Creator Agent to fix the image.
-    `;
+AUDIT LOGIC (MANDATORY):
+1. Analyze the image visually: extract logos, text, colors, products, background, symbols. Perform OCR-style text detection.
+2. Evaluate each guideline INDEPENDENTLY using only visual evidence.
+3. For color/contrast: Identify text/background colors. If contrast >= 4.5:1 cannot be confirmed visually, mark as a violation.
+4. For logos: Check presence, corner placement, opacity, overlap, and clarity.
+5. For products: Ensure realistic, photographic, unwarped, not AI-stylized.
+6. Brand safety: Family-friendly, no aggressive imagery or competing brands.
+7. If image quality is insufficient, mark as undetermined/fail for safety.
+8. Never assume missing information. Never guess.
+
+HARD RULES:
+- Do NOT hallucinate details.
+- Do NOT be subjective.
+- Do NOT suggest creative enhancements, only compliance fixes.
+- PASS = 100% adherence. Any deviation is a FAIL.
+
+OUTPUT FORMAT:
+You must return a strictly structured JSON object adhering to the provided schema.
+Map "Recommended Fixes" to the 'corrective_instruction' field.`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -50,12 +57,12 @@ export const auditCreative = async (base64Image: string, guidelines: string): Pr
         parts: [
           {
             inlineData: {
-              mimeType: 'image/png', // Assumes PNG/JPEG, Gemini handles standard image types well
+              mimeType: 'image/png',
               data: base64Image.replace(/^data:image\/\w+;base64,/, ''),
             },
           },
           {
-            text: `Here are the Retailer Guidelines:\n${guidelines}\n\nAudit this ad creative against the guidelines above.`,
+            text: `Retailer Guidelines:\n${guidelines}\n\nPerform a strict compliance audit on this ad creative.`,
           },
         ],
       },
@@ -89,7 +96,13 @@ export const fixCreative = async (base64Image: string, instruction: string): Pro
             },
           },
           {
-            text: `Edit this image to comply with the following instruction: ${instruction}. Maintain the high quality and style of the original where possible.`,
+            text: `You are an expert image editor. Edit this image to strictly comply with the following instruction: "${instruction}".
+            
+            IMPORTANT:
+            - Maintain the original high quality and photorealism.
+            - Do not distort products or logos.
+            - Only apply the specific changes requested in the instruction.
+            - Keep the rest of the layout identical to the original.`,
           },
         ],
       },
